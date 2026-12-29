@@ -58,6 +58,9 @@ class Tree:
                        for _ in range(58)]
         self.wraps = [BASE - 4.0 - k * (BASE - APEX - 10.0) / 5.0 for k in range(6)]
         self.lights = []
+        warm = [(255, 196, 90), (255, 228, 168), (255, 158, 64), (250, 240, 214)]
+        cool = [(255, 84, 70), (120, 255, 150), (110, 168, 255)]
+        bulb_ch = "✹●◉✺⊛"
         for i in range(178):
             if i % 10 < 7:
                 yc = self.wraps[i % 6] + r.uniform(-1.2, 1.2)
@@ -66,14 +69,17 @@ class Tree:
             hwv = self._hw(yc)
             xx = r.uniform(CX - hwv * 0.92, CX + hwv * 0.92)
             yy = yc + (r.random() - 0.5) * 2.4
-            self.lights.append((xx, yy, LIGHT_SET[i % 5], r.uniform(0, TAU),
-                                LIGHT_CH[i % len(LIGHT_CH)]))
-        pal = [(210, 60, 60), (70, 110, 220), (222, 178, 64), (190, 60, 90), (90, 190, 120)]
+            col = r.choice(warm) if r.random() < 0.78 else r.choice(cool)
+            self.lights.append((xx, yy, col, r.uniform(0, TAU), bulb_ch[i % 5],
+                                r.uniform(1.6, 4.2)))
+        pal = [((216, 66, 60), (240, 200, 96)), ((232, 186, 70), (214, 70, 62)),
+               ((70, 158, 92), (240, 200, 96)), ((86, 116, 224), (214, 220, 234)),
+               ((220, 96, 140), (244, 236, 240)), ((236, 120, 40), (250, 240, 214))]
         self.gifts = []
         xs = list(range(5, 34, 6)) + list(range(56, 88, 6))
         r.shuffle(xs)
         for i, gx in enumerate(xs[:9]):
-            self.gifts.append((gx, 4 + r.randrange(0, 2), 2 + r.randrange(0, 2), pal[i % 5]))
+            self.gifts.append((gx, 5 + r.randrange(0, 3), 3 + r.randrange(0, 3), pal[i % 6]))
         self.bgstars = [(r.randrange(W), r.randrange(H)) for _ in range(46)]
         self.grid = [[None] * W for _ in range(H)]
 
@@ -155,30 +161,49 @@ class Tree:
                     col = GOLD * (0.72 + 0.38 * pulse)
                     self._put(int(CX) - 3 + dx, APEX - 6 + dy, ch, col, force=True)
 
-        for (xx, yy, col, ph, ch) in self.lights:
-            s = math.sin(t * 3.2 + ph * 2.3)
-            on, big = s > -0.25, s > 0.85
+        for (xx, yy, col, ph, ch, rate) in self.lights:
+            b = (0.5 + 0.5 * math.sin(t * rate + ph * 2.3)) ** 1.6
             yi, xi = int(round(yy)), int(round(xx))
-            if 0 <= yi < H and 0 <= xi < W and self.grid[yi][xi] is not None:
-                cc = col if on else tuple(v // 4 for v in col)
-                if big:
-                    cc = tuple(min(255, v + 45) for v in col)
-                self._put(xi, yi, ch if on else "◦", cc, force=True)
+            if not (0 <= yi < H and 0 <= xi < W) or self.grid[yi][xi] is None:
+                continue
+            halo = tuple(min(255, int(v * (0.16 + 0.28 * b))) for v in col)
+            for (hx, hy) in ((xi - 1, yi), (xi + 1, yi), (xi, yi - 1), (xi, yi + 1)):
+                if 0 <= hy < H and 0 <= hx < W and self.grid[hy][hx] is not None:
+                    self._put(hx, hy, "·", halo, force=True)
+            g = tuple(min(255, int(v * (0.30 + 0.95 * b))) for v in col)
+            glyph = ch if b > 0.55 else ("◦" if b > 0.25 else "˖")
+            self._put(xi, yi, glyph, g, force=True)
 
         for dy in range(2):
             for dx in (-1, 0, 1):
                 self._put(int(CX) + dx, BASE + 1 + dy, "▊" if dx else "▉", (126, 84, 46), force=True)
 
-        for (gx, gw, gh, col) in self.gifts:
+        for (gx, gw, gh, (body, rib)) in self.gifts:
+            top = BASE + 2
+            cx = gx + gw // 2
+            self._put(cx - 1, top - 1, "❦", rib, force=True)        # бант
+            self._put(cx + 1, top - 1, "❦", rib, force=True)
+            mid = gh // 2
             for dy in range(gh):
+                yy = top + dy
                 for dx in range(gw):
-                    yy, xx = BASE + 2 + dy, gx + dx
-                    border = dy == 0 or dy == gh - 1 or dx == 0 or dx == gw - 1
-                    if dx == gw // 2:
-                        self._put(xx, yy, "▦", (240, 228, 140), force=True)
-                    else:
-                        basec = col if border else tuple(v * 3 // 4 for v in col)
-                        self._put(xx, yy, "█" if border else "▄", basec, force=True)
+                    xx = gx + dx
+                    if dx == gw // 2:                                # вертикальная лента
+                        self._put(xx, yy, "▐" if dy else "▪", rib, force=True)
+                    elif dy == 0:                                    # крышка
+                        self._put(xx, yy, "▤",
+                                  tuple(min(255, int(v * 1.25)) for v in body), force=True)
+                    elif gh >= 5 and dy == mid and 0 < dx < gw - 1:  # горизонтальная лента
+                        self._put(xx, yy, "─", rib, force=True)
+                    elif dy == gh - 1:                               # дно-тень
+                        self._put(xx, yy, "▀", tuple(v * 2 // 5 for v in body), force=True)
+                    elif dx == 0 or dx == gw - 1:                    # бока
+                        self._put(xx, yy, "▌" if dx == 0 else "▐",
+                                  tuple(v * 3 // 5 for v in body), force=True)
+                    else:                                            # блестящая грань
+                        shine = 0.80 + 0.55 * self.nz[(xx % W, (yy * 3) % H)]
+                        self._put(xx, yy, "▄",
+                                  tuple(min(255, int(v * shine)) for v in body), force=True)
 
         gy = H - 4
         for x in range(W):
