@@ -30,7 +30,7 @@ DIM=(96,104,122); SIGN=(255,196,90); SNOWC=(200,215,235)
 # воспроизводит xterm.js (буфер терминала). Внешних данных нет, innerHTML не используется.
 HTML_TMPL = """<!doctype html><meta charset="utf-8"><title>EVA ASCII Christmas Tree</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
-<style>html,body{background:#05070c;margin:0;height:100%;overflow:hidden}body{display:flex;align-items:center;justify-content:center}</style>
+<style>html,body{background:#05070c;margin:0;height:100%;overflow:hidden}body{display:flex;align-items:center;justify-content:center}.xterm-viewport{display:none!important}</style>
 <div id="t"></div>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"
  integrity="sha384-J4qzUjBl1FxyLsl/kQPQIOeINsmp17OHYXDOMpMxlKX53ZfYsL+aWHpgArvOuof9" crossorigin="anonymous"></script>
