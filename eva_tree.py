@@ -199,6 +199,7 @@ class Tree:
             for x in range(W):
                 cell = self.grid[y][x]
                 ch, col = cell if cell else (" ", (0, 0, 0))
+                col = (col[0] & 0xE0, col[1] & 0xE0, col[2] & 0xE0)  # палитра 3 бита/канал
                 if cur != col:
                     parts.append(rgb_seq(col))
                     cur = col
@@ -371,7 +372,7 @@ HTML_TMPL = r"""<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"
  integrity="sha384-J4qzUjBl1FxyLsl/kQPQIOeINsmp17OHYXDOMpMxlKX53ZfYsL+aWHpgArvOuof9" crossorigin="anonymous"></script>
 <script>
-const FRAMES=@@FRAMES@@, FPS=30;
+const PK=@@FRAMES@@, FPS=30;
 const term=new Terminal({disableStdin:true,scrollback:0,cursorBlink:true,fontFamily:"monospace",theme:{background:"#05060c"}});
 term.open(document.getElementById('pla'));
 function fit(){
@@ -379,16 +380,35 @@ function fit(){
    const cw=term._core._renderService.dimensions.css.cell.width;
    const chh=term._core._renderService.dimensions.css.cell.height;
    const fs=term.options.fontSize;
-   const target=Math.min(window.innerWidth/(FRAMES.cols*(cw/fs)),
-                         window.innerHeight/((FRAMES.rows+1)*(chh/fs)));
+   const target=Math.min(window.innerWidth/(PK.cols*(cw/fs)),
+                         window.innerHeight/((PK.rows+1)*(chh/fs)));
    term.options.fontSize=Math.max(5,Math.floor(target));
   }catch(e){}
-  term.resize(FRAMES.cols,FRAMES.rows+1);
+  term.resize(PK.cols,PK.rows+1);
 }
 window.addEventListener('resize',fit);
 setTimeout(fit,120);
-let i=0;setInterval(()=>{term.write(FRAMES.frames[i]);i=(i+1)%FRAMES.frames.length;},1000/FPS);
-term.write(FRAMES.frames[0]);
+// упаковка: uint16 на клетку = (индекс символа << 4) | индекс цвета из PAL16
+const bin=atob(PK.bin), n=PK.cols*PK.rows, nf=Math.floor((bin.length/2)/n);
+const u=new Uint16Array(n*nf);
+for(let j=0;j<u.length;j++)u[j]=bin.charCodeAt(2*j)|(bin.charCodeAt(2*j+1)<<8);
+const FR=[];
+for(let k=0;k<nf;k++){
+  const P=[k? "\x1b[2;1H" : "\x1b[H\x1b[2J"+PK.hud+"\r\n"];
+  let cur=-1;
+  for(let y=0;y<PK.rows;y++){
+    for(let x=0;x<PK.cols;x++){
+      const v=u[k*n+y*PK.cols+x],col=v&15;
+      if(col!==cur){const p=PK.pal[col];P.push("\x1b[38;2;"+p[0]+";"+p[1]+";"+p[2]+"m");cur=col;}
+      P.push(PK.table[v>>4]);
+    }
+    P.push("\x1b[K");if(y<PK.rows-1)P.push("\r\n");
+  }
+  FR.push(P.join(''));
+}
+let i=0;
+term.write(FR[0]);
+setInterval(()=>{i=(i+1)%FR.length;term.write(FR[i]);},1000/FPS);
 const MU=@@MUSIC@@;
 let ac=null,playing=false,timers=[];
 function voice(f,t0,dur,kind,g){
@@ -426,6 +446,15 @@ function userAudioPause(){if(ua)ua.pause();}
 </script></body></html>"""
 
 
+PAL16 = [(0, 0, 0), (32, 64, 32), (48, 128, 56), (64, 160, 72), (96, 208, 96),
+         (128, 235, 118), (224, 192, 64), (255, 235, 150), (228, 240, 255), (224, 64, 64),
+         (96, 224, 128), (96, 128, 192), (128, 96, 64), (96, 112, 128), (192, 96, 128), (240, 144, 64)]
+
+
+def _nearest_pal(c):
+    return min(range(16), key=lambda i: sum((a - b) ** 2 for a, b in zip(c, PAL16)))
+
+
 def synth_events_for_html():
     """Jingle Bells событиями для Web Audio: [freq, t_beat, d_beat, kind, gain]."""
     ev = []
@@ -444,15 +473,36 @@ def synth_events_for_html():
     return {"ev": ev, "dur": melody_beats * BEAT}
 
 
-def build_html(path):
+def build_html(path, nframes=200):
+    import array
+    import base64
     tree = Tree()
-    frames = []
-    for i in range(240):
+    chars = [" "]
+    cidx = {" ": 0}
+    a = array.array("H")
+    for i in range(nframes):
         tree.t = i / FPS
-        frames.append(tree.frame_ansi())
-    data = {"cols": W, "rows": H, "frames": frames}
+        tree.render()
+        for y in range(H):
+            for x in range(W):
+                cell = tree.grid[y][x]
+                ch, col = cell if cell else (" ", (0, 0, 0))
+                ci = cidx.get(ch)
+                if ci is None:
+                    if len(chars) >= 128:
+                        ch, ci = " ", 0
+                    else:
+                        ci = len(chars)
+                        cidx[ch] = ci
+                        chars.append(ch)
+                a.append((ci << 4) | _nearest_pal(col))
+    deg = int((tree.rot / TAU * 360) % 360)
+    hud = (f"\x1b[38;2;86;96;116m eva-ascii-tree · rotation {deg:03d}° · lights {len(tree.lights)}"
+           f" · running \x1b[38;2;110;220;120m• 30 fps\x1b[0m")
+    data = {"cols": W, "rows": H, "table": chars, "pal": PAL16, "hud": hud,
+            "bin": base64.b64encode(a.tobytes()).decode("ascii")}
     html = (HTML_TMPL
-            .replace("@@FRAMES@@", json.dumps(data, ensure_ascii=False))
+            .replace("@@FRAMES@@", json.dumps(data))
             .replace("@@MUSIC@@", json.dumps(synth_events_for_html())))
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
