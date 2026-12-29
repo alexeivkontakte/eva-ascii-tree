@@ -452,7 +452,7 @@ PAL16 = [(0, 0, 0), (32, 64, 32), (48, 128, 56), (64, 160, 72), (96, 208, 96),
 
 
 def _nearest_pal(c):
-    return min(range(16), key=lambda i: sum((a - b) ** 2 for a, b in zip(c, PAL16)))
+    return min(range(16), key=lambda i: sum((u - v) ** 2 for u, v in zip(c, PAL16[i])))
 
 
 def synth_events_for_html():
