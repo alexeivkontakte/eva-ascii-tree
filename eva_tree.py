@@ -78,6 +78,7 @@ class Tree:
                     if r.random() < 0.06:
                         self.tree[(x, yy)] = -1  # снежок
             y += self.tier_h - 2
+        self.maxy = max(y for (_x, y) in self.tree)
         # гирлянда — синусоида только внутри ёлки
         yy = 5
         half_at = lambda y: max(2, int((6 + min(self.tiers-1, max(0,(y-3)) // (self.tier_h-2)) * 6)))
@@ -101,7 +102,7 @@ class Tree:
         while x < self.cx + 14:
             wd = self.rnd.randrange(4, 7); ht = self.rnd.randrange(2, 4)
             if x + wd < self.cx + 16 and self.rnd.random() < 0.8:
-                g.append((x, H - 6 + self.rnd.randrange(0,2), wd, ht, colors[i % 4]))
+                g.append((x, self.maxy + 6 + self.rnd.randrange(0,2), wd, ht, colors[i % 4]))
                 i += 1
             x += wd + 2
         return g
@@ -137,11 +138,11 @@ class Tree:
                 ch = "▓" if (x + y + int(t * 2)) % 9 == 0 else ("∧" if (x * 3 + y) % 7 == 0 else "▲")
                 grid[y][xx] = (ch, g)
         # ствол и горшок
-        for dy in range(3):
-            grid[H - 10 + dy][self.cx] = ("▊", WOOD)
+        for dy in range(4):
+            grid[self.maxy + dy][self.cx] = ("▊", WOOD)
         for dy in range(2):
-            for dx in range(-2, 3):
-                grid[H - 7 + dy][self.cx + dx] = ("▄" if dy else "▀", (150, 60, 50))
+            for dx in range(-3, 4):
+                grid[self.maxy + 4 + dy][self.cx + dx] = ("▄" if dy else "▀", (150, 60, 50))
         # звезда
         pulse = 0.5 + 0.5 * math.sin(t * 3)
         star = [(0,-2),(0,-1),(-1,0),(0,0),(1,0),(-1,-1),(1,-1),(0,1),(2,1),(-2,1)]
