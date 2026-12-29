@@ -32,6 +32,7 @@ HTML_TMPL = """<!doctype html><meta charset="utf-8"><title>EVA ASCII Christmas T
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
 <style>html,body{background:#05070c;margin:0;height:100%;overflow:hidden}body{display:flex;align-items:center;justify-content:center}.xterm-viewport{display:none!important}</style>
 <div id="t"></div>
+<button id="mb" style="position:fixed;right:14px;bottom:14px;z-index:9;background:#12233d;color:#cfe3ff;border:1px solid #2c4a7a;border-radius:16px;padding:8px 14px;font:13px sans-serif;cursor:pointer">🔈 Включить музыку</button>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"
  integrity="sha384-J4qzUjBl1FxyLsl/kQPQIOeINsmp17OHYXDOMpMxlKX53ZfYsL+aWHpgArvOuof9" crossorigin="anonymous"></script>
 <script>
@@ -43,6 +44,22 @@ addEventListener('resize',fit);
 async function boot(){const bin=Uint8Array.from(atob("@@BLOB@@"),c=>c.charCodeAt(0));
 const ds=new DecompressionStream('deflate');const buf=await new Response(new Blob([bin]).stream().pipeThrough(ds)).text();
 const frames=buf.split("\\f");fit();term.write(frames[0]);fit();setInterval(()=>{term.write("\\x1b[H"+frames[i++%frames.length])},@@MS@@);}
+const EV=@@MUSIC@@;let AC=null,playing=false,timer=null,vCount=0;
+const btn=document.getElementById('mb');
+function voice(t0,d,f,v){const o=AC.createOscillator(),g=AC.createGain();
+ if(v===0){o.type='sawtooth';g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(0.16,t0+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t0+d);}
+ else{o.type='sine';g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(0.20,t0+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t0+d);}
+ o.frequency.value=f;o.connect(g).connect(AC.destination);o.start(t0);o.stop(t0+d+0.05);vCount++;}
+function bell(t0){const b=AC.createBuffer(1,Math.floor(AC.sampleRate*0.05),AC.sampleRate);
+ const ch=b.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=(Math.random()*2-1)*Math.exp(-i/(ch.length*0.18));
+ const s=AC.createBufferSource(),bp=AC.createBiquadFilter(),g=AC.createGain();
+ s.buffer=b;bp.type='bandpass';bp.frequency.value=7000;bp.Q.value=2;g.gain.value=0.10;
+ s.connect(bp).connect(g).connect(AC.destination);s.start(t0);vCount++;}
+function playPass(w0){let end=w0;for(const[t,d,f,v]of EV){const t0=w0+t;if(v===2)bell(t0);else voice(t0,d,f,v);if(t0+d>end)end=t0+d;}return end;}
+function loopMusic(){const end=playPass(AC.currentTime+0.08);timer=setTimeout(()=>{if(playing)loopMusic();},Math.max(500,(end-AC.currentTime-0.4)*1000));}
+btn.onclick=()=>{if(!AC)AC=new AudioContext();if(playing){playing=false;clearTimeout(timer);btn.textContent='🔈 Включить музыку';}
+ else{AC.resume();playing=true;loopMusic();btn.textContent='🔇 Музыка вкл';}window.__evaMusic.ctx=AC.state;window.__evaMusic.notes=vCount;};
+window.__evaMusic={get state(){return AC?AC.state:'none'},get notes(){return vCount}};
 boot();</script>"""
 
 class Tree:
@@ -197,6 +214,94 @@ class Tree:
         hud1 = f"\x1b[38;2;{DIM[0]};{DIM[1]};{DIM[2]}m eva-ascii-tree · rotation {int(self.t*14)%360}° · lights {len(self.lights)} · letters {len(self.tree)}  running \x1b[0m \x1b[38;2;120;220;120m{fps}\x1b[0m"
         return hud1 + "\n" + "\n".join(lines) + "\x1b[0m"
 
+# ─── Музыка: Jingle Bells (мелодия public domain 1857 г.), собственная synth-аранжировка ───
+TEMPO = 168.0
+NOTES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+def note_hz(name):
+    if not name:
+        return 0.0
+    mid = 12 * (int(name[-1]) + 1) + NOTES[name[0]]
+    return 440.0 * 2 ** ((mid - 69) / 12)
+
+# (нота либо None=пауза, длительность в долях); один проход = куплет + припев
+VERSE = [("E4",.5),("E4",.5),("E4",1), ("E4",.5),("E4",.5),("E4",1),
+         ("E4",.5),("G4",.5),("C4",.75),("D4",.25),("E4",2),
+         ("F4",.5),("F4",.5),("F4",1), ("F4",.5),("F4",.5),("F4",1),
+         ("F4",.5),("G4",.5),("C4",.75),("D4",.25),("E4",1),
+         ("E4",.5),("G4",.5),("G4",1), ("F4",.5),("D4",.5),("E4",1), ("D4",2), ("C4",1),("G3",1)]
+CHORUS = [("C4",.5),("C4",.5),("C4",1), ("F4",.5),("E4",.5),("D4",.5),("C4",.5),
+          ("C4",.5),("C4",.5),("C4",1), ("D4",.5),("E4",.5),("E4",1),
+          ("E4",.5),("G4",.5),("E4",.5),("D4",.5),("C4",1),
+          ("G3",.5),("G3",.5),("C4",1), ("D4",.5),("E4",.5),("F4",.5),("E4",.5),
+          ("D4",.5),("C4",.5),("D4",.5),("G3",.5),("C4",2), (None,1)]
+
+def music_events(passes=3):
+    """Аранжировка: (t_нач, t_длит, частота, голос); 0=мелодия, 1=бас, 2=бубенцы."""
+    beat = 60.0 / TEMPO
+    score = (VERSE + CHORUS) * passes
+    ev, t = [], 0.0
+    for name, dur in score:
+        hz = note_hz(name)
+        if hz > 0:
+            ev.append((t, dur * beat * 0.94, hz, 0))
+            bs = {"E":"C","G":"C","C":"C","D":"G","F":"F","A":"F"}.get(name[0], "C")
+            ev.append((t, min(dur, 0.9) * beat, note_hz(bs + "2"), 1))
+        k = 0.0
+        while k < dur:
+            ev.append((t + k * beat, 0.045, 7000.0, 2))
+            k += 0.5
+        t += dur * beat
+    return ev, t
+
+def write_wav(path, passes=3, sr=22050):
+    import wave
+    try:
+        import numpy as np
+    except ImportError:
+        sys.exit("numpy обязателен для --save-music/--music (venv узла его имеет)")
+    ev, total = music_events(passes)
+    n = int((total + 1.0) * sr)
+    buf = np.zeros(n + sr, dtype=np.float64)
+    for (t0, dur, hz, voice) in ev:
+        s0 = int(t0 * sr); ln = max(8, int(dur * sr))
+        tt = np.arange(ln) / sr
+        if voice == 0:   # мелодия: основная + гармоники, быстрая атака, эксп. затухание
+            env = np.exp(-tt * 3.2) * (1 - np.exp(-tt * 180))
+            w = np.sin(2*np.pi*hz*tt) + 0.45*np.sin(2*np.pi*2*hz*tt) + 0.18*np.sin(2*np.pi*3*hz*tt)
+            buf[s0:s0+ln] += 0.30 * env * w
+        elif voice == 1:  # бас
+            env = np.exp(-tt * 5.5) * (1 - np.exp(-tt * 300))
+            buf[s0:s0+ln] += 0.24 * env * np.sin(2*np.pi*hz*tt)
+        else:             # бубенцы: высокочастотный шумовой «звон»
+            env = np.exp(-tt * 90)
+            rng = np.random.default_rng(int(t0 * 1000) & 0xffffffff)
+            buf[s0:s0+ln] += 0.07 * env * rng.standard_normal(ln) * np.sin(2*np.pi*hz*tt)
+    peak = float(np.max(np.abs(buf))) or 1.0
+    pcm = np.clip(buf / peak * 0.92 * 32767, -32767, 32767).astype("<i2")
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
+        wf.writeframes(pcm.tobytes())
+    return total
+
+def play_wav_loop(path):
+    """Фоновое зацикленное воспроизведение; None, если плеера нет (headless-нода)."""
+    import shutil, threading, subprocess
+    player = next((p for p in ("pw-play", "paplay", "aplay", "ffplay") if shutil.which(p)), None)
+    if not player:
+        return None
+    def loop():
+        while True:
+            cmd = ([player, "-nodisp", "-autoexit", "-loglevel", "quiet", path]
+                   if player == "ffplay" else [player, path])
+            try:
+                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+            except Exception:
+                return
+    th = threading.Thread(target=loop, daemon=True)
+    th.start()
+    return th
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--duration", type=float, default=0)
@@ -206,8 +311,15 @@ def main():
     ap.add_argument("--out-html", default="")
     ap.add_argument("--frames", type=int, default=240)
     ap.add_argument("--no-tty", action="store_true")
+    ap.add_argument("--music", action="store_true", help="играть Jingle Bells в цикле (если есть аудиоплеер)")
+    ap.add_argument("--save-music", default="", help="записать полный трек в WAV и выйти")
     a = ap.parse_args()
     tree = Tree()
+
+    if a.save_music:
+        tot = write_wav(a.save_music)
+        print("saved", a.save_music, "%.1f s" % tot)
+        return
 
     if a.dump_frame >= 0:
         tree.t = a.dump_frame / a.fps
@@ -241,13 +353,23 @@ def main():
         blob = base64.b64encode(zlib.compress("\f".join(fr).encode(), 9)).decode()
         # безопасность: кадры — собственные предпросчитанные ANSI-строки этого скрипта;
         # рендерит их xterm.js (буфер терминала, не HTML) — innerHTML с внешними данными не используется.
-        html = HTML_TMPL.replace("@@BLOB@@", blob).replace("@@MS@@", str(int(1000 / a.fps)))
+        mev, mtot = music_events(2)
+        mjson = "[" + ",".join("[%g,%g,%g,%d]" % (t, d, f, v) for (t, d, f, v) in mev) + "]"
+        html = (HTML_TMPL.replace("@@BLOB@@", blob).replace("@@MS@@", str(int(1000 / a.fps)))
+                .replace("@@MUSIC@@", mjson))
         open(a.out_html, "w").write(html)
         print("saved", a.out_html, "%d frames" % a.frames)
         return
 
     # живой режим
     import tty, termios, select, os
+    if a.music:
+        import tempfile
+        wav = os.path.join(tempfile.gettempdir(), "eva_jingle.wav")
+        if not os.path.exists(wav):
+            write_wav(wav)
+        th = play_wav_loop(wav)
+        print("music:", "playing" if th else "аудиоплеер не найден (headless) — трек: " + wav)
     fd = sys.stdin.fileno(); old = termios.tcgetattr(fd); tty.setraw(fd)
     sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[H")
     paused = False; stop = False; t0 = time.time(); acc = 0.0

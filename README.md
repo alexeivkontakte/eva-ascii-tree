@@ -24,3 +24,10 @@ https://alexeivkontakte.github.io/eva-ascii-tree/
 
 Лицензия MIT. Идея формата подсмотрена у новогоднего ASCII-демо-ролика,
 код написан с нуля.
+## Музыка 🎵
+Страница умеет играть полную «Jingle Bells» (мелодия public domain, собственная synth-аранжировка:
+мелодия + бас + бубенцы, куплет и припев, зациклено). Кнопка «Включить музыку» внизу справа —
+браузеры требуют пользовательского жеста для старта звука.
+
+Python-версия: `python3 eva_tree.py --music` (зациклённый WAV через pw-play/paplay/aplay/ffplay)
+или `python3 eva_tree.py --save-music jingle.wav` (записать полный трек).
