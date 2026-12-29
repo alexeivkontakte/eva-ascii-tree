@@ -436,6 +436,9 @@ term.write(FR[0]);
 setInterval(()=>{i=(i+1)%FR.length;term.write(FR[i]);},1000/FPS);
 const MU=@@MUSIC@@;
 let ac=null,playing=false,timers=[];
+// свой трек «в стиле классики» (108 BPM, bells+synth) — оригинальная композиция
+let bg=new Audio('eva-xmas-style.mp3');bg.loop=true;bg.preload='auto';
+bg.addEventListener('error',()=>{bg=null;});
 function voice(f,t0,dur,kind,g){
   if(!f)return;
   const o=ac.createOscillator(),gn=ac.createGain();
@@ -453,11 +456,20 @@ function loopMusic(){
   timers.push(setTimeout(()=>{if(playing)loopMusic();},(MU.dur+0.4)*1000));
 }
 document.getElementById('mb').onclick=function(){
-  if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();
   if(playing){playing=false;timers.forEach(clearTimeout);timers=[];
-    ac.suspend&&ac.suspend();this.textContent='🔇 Музыка';userAudioPause();}
-  else{playing=true;ac.resume&&ac.resume();loopMusic();this.textContent='🔊 Музыка вкл';userAudioPlay();}
+    if(ac&&ac.suspend)ac.suspend();
+    if(bg)bg.pause();
+    this.textContent='🎵 Музыка';userAudioPause();}
+  else{playing=true;
+    if(ua){userAudioPlay();}
+    else if(bg){bg.play().catch(()=>{startSynth();});}
+    else{startSynth();}
+    this.textContent='🔊 Музыка вкл';}
 };
+function startSynth(){
+  if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();
+  ac.resume&&ac.resume();loopMusic();
+}
 // пользовательский локальный файл (никуда не загружается, играется только в браузере)
 let ua=null;
 document.getElementById('fl').onchange=function(){
