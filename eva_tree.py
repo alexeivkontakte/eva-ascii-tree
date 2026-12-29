@@ -30,15 +30,17 @@ DIM=(96,104,122); SIGN=(255,196,90); SNOWC=(200,215,235)
 # воспроизводит xterm.js (буфер терминала). Внешних данных нет, innerHTML не используется.
 HTML_TMPL = """<!doctype html><meta charset="utf-8"><title>EVA ASCII Christmas Tree</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
-<style>body{background:#05070c;margin:0;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:100vh}#t{transform-origin:center center}</style>
+<style>html,body{background:#05070c;margin:0;height:100%;overflow:hidden;position:fixed;inset:0}#t{position:absolute;top:0;left:0}</style>
 <div id="t"></div>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"
  integrity="sha384-J4qzUjBl1FxyLsl/kQPQIOeINsmp17OHYXDOMpMxlKX53ZfYsL+aWHpgArvOuof9" crossorigin="anonymous"></script>
 <script>
 let i=0;const term=new Terminal({disableStdin:true,cursorBlink:false,fontSize:13,theme:{background:'#05070c'},scrollback:1,rows:63,cols:90});
 term.open(document.getElementById('t'));
-function fit(){const el=document.getElementById('t');const w=el.offsetWidth||90*8,h=el.offsetHeight||63*17;
-el.style.transform='scale('+Math.min(1,(innerWidth-8)/w,(innerHeight-8)/h)+')';}
+function fit(){const el=document.getElementById('t');const w=el.offsetWidth||732,h=el.offsetHeight||1075;
+const s=Math.min(innerWidth/w,innerHeight/h,1.6);
+el.style.transformOrigin='0 0';
+el.style.transform='translate('+((innerWidth-w*s)/2)+'px,'+((innerHeight-h*s)/2)+'px) scale('+s+')';}
 addEventListener('resize',fit);
 async function boot(){const bin=Uint8Array.from(atob("@@BLOB@@"),c=>c.charCodeAt(0));
 const ds=new DecompressionStream('deflate');const buf=await new Response(new Blob([bin]).stream().pipeThrough(ds)).text();
